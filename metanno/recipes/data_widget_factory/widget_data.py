@@ -84,10 +84,21 @@ def use_rows(data, primary_key, filters=None, filter=None, sort=None):
 
 def use_selected_rows(data, primary_key, identities=None, filter=None, selection=None):
     """
-    Read rows of a DataFrame or a Store list by primary key or filter, or all rows, for forms and annotations
+    Read rows of a DataFrame or a Store list by primary key or filter, or all rows, in a component that renders again
+    when these rows change
 
     Parameters
     ----------
+    data
+        DataFrame or Store list of a Store key, eg `store["shapes"]`
+    primary_key
+        Field identifying the rows
+    identities
+        Primary keys of the rows to read, all the rows matching `filter` when None
+    filter
+        Filter tree of PRET DataFrame queries, also applied to Store lists, with `"and"`, `"or"` and `"not"` nodes
+        and operators such as `"eq"`, `"ne"`, `"in"` and `"is_null"`, eg
+        `{"kind": "predicate", "column": "object", "operator": "eq", "value": "L1"}`
     selection
         Snapshot of the shared selection the identities come from: its lead `row`, eg the document clicked in a table,
         shows at once while the rows of a DataFrame load, and while a table is `awaiting_first_row` the previous rows
@@ -104,11 +115,30 @@ def use_selected_rows(data, primary_key, identities=None, filter=None, selection
 
 async def edit_rows(data, primary_key, rows=(), values=None, remove=False, insert=None, read_only=False):
     """
-    Update or remove the given rows, or insert new ones, in a DataFrame or a Store list as one Store action
+    Update or remove the given rows, then insert new ones, in a DataFrame or a Store list as one Store action that
+    one Ctrl+Z reverts
+
+    Parameters
+    ----------
+    data
+        DataFrame or Store list of a Store key, eg `store["shapes"]`
+    primary_key
+        Field identifying the rows of a Store list
+    rows
+        Rows to update or remove, as read by `use_selected_rows`
+    values
+        Fields set on every row of `rows`, unless `remove` is True
+    remove
+        Remove `rows` instead of updating them
+    insert
+        New rows appended after the update or the removal
+    read_only
+        Refuse the edit, eg in the read only copy of a view
     """
     if read_only:
         raise ValueError("This view is read only")
-    if not len(rows) and insert is None:
+    insert = insert or []
+    if not len(rows) and not len(insert):
         # Deleting or updating no row, e.g. Backspace with only text selected, changes nothing
         return None
     if getattr(data, "__pret_dataframe__", False):
@@ -119,27 +149,24 @@ async def edit_rows(data, primary_key, rows=(), values=None, remove=False, inser
             else {"kind": "update", "row_identity": row[identity], "values": values}
             for row in rows
         ]
-        result = (
-            await data.insert(insert)
-            if insert is not None
-            else await data.applyMutation({"kind": "batch", "edits": edits})
-        )
+        for row in insert:
+            edits.append({"kind": "insert", "values": row})
+        result = await data.applyMutation({"kind": "batch", "edits": edits})
         if result is not None and result.status != "applied":
             raise ValueError(result.error or result.message or "Edit was rejected")
         return result
     keys = [row[primary_key] for row in rows]
     indices = [idx for idx in range(len(data)) if data[idx][primary_key] in keys]
     with transact(data):
-        if insert is not None:
-            for row in insert:
-                data.append(row)
-        elif remove:
+        if remove:
             for idx in sorted(indices, reverse=True):
                 del data[idx]
         else:
             for idx in indices:
                 for key, value in values.items():
                     data[idx][key] = value
+        for row in insert:
+            data.append(row)
 
 
 # Browser Store of the statuses of the view rendered by render_recipe, `{"errors": {}, "busy": {}, "dismissed": {}}`,

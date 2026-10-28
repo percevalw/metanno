@@ -9,6 +9,13 @@
 - A DataFrame text widget whose documents table is hidden now opens the first document of the selected parent instead of loading forever, and its arrow keys stay within that parent.
 - A documents table scoped to a higher level, eg notes by patient, keeps its selected note when another stay is clicked.
 
+### Components
+
+- `AnnotatedVolume` shows MRI or CT volumes in linked xy, xz and yz panels, with point, polygon, lasso and box annotations in millimetres.
+- `metanno.volume.serve_volumes` streams the slices of a Python loader to these panels, starting with the slice under the cursor.
+- `DataWidgetFactory.create_volume_widget` shows the volumes of the selected row and saves drawn shapes as rows.
+- `use_selected_rows` and `edit_rows` let a view read the rows of a Store key and save new ones in one undo step.
+
 ### JupyterLab viewer
 
 - A view whose recipe fails before it shows any widget, for instance because the database driver of its connection is not installed, now keeps its error as a pill in the toolbar of its tab, instead of a grey "Query failed for ..." that replaced it and left the error only in the browser console. The pills of the widgets in that toolbar now use its font size. A click on an error pill shows the whole message with its line breaks, eg the line of SQL a duckdb error points at, and in the toolbar this message goes over the view so that the toolbar keeps its height.
