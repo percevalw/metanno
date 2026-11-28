@@ -160,7 +160,7 @@
   white-space: nowrap;
   padding: 5px 12px;
   border-radius: 8px;
-  font-size: 14px;
+  font-size: var(--jp-ui-font-size1);
   line-height: 20px;
   color: var(--jp-ui-font-color1);
   background: var(--jp-layout-color1);
@@ -179,9 +179,26 @@
   background: var(--joy-palette-danger-softBg, color-mix(in srgb, var(--jp-error-color1) 12%, var(--jp-layout-color1)));
 }
 
+/* An expanded error keeps the size of its pill so that the toolbar keeps its height, and shows whole over the view
+   under the toolbar */
 .metanno-viewer__status > .metanno-viewer__badge--expanded {
-  max-width: none;
-  white-space: normal;
+  position: relative;
+  overflow: visible;
+  color: transparent;
+}
+
+.metanno-viewer__badge-whole {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 10;
+  width: max-content;
+  padding: inherit;
+  border-radius: inherit;
+  color: var(--joy-palette-danger-softColor, var(--jp-error-color1));
+  background: inherit;
+  box-shadow: inherit;
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 

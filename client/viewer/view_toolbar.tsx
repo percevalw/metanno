@@ -23,7 +23,7 @@ export type TabStatus = { text: string; kind?: "busy" | "error"; title?: string 
  * Toolbar of the Metanno tabs (Annotations, notebook previews and tables opened from the explorer), with the state
  * of the tab on the left, then the tray where StatusTray (widget_data.py) puts the statuses shared by several
  * widgets of the view, then the `children` controls of the tab and the fullscreen button on the right. A long error
- * is cut and shows over several lines after a click
+ * is cut and shows whole over the view after a click
  */
 export function ViewToolbar({
   status,
@@ -34,23 +34,38 @@ export function ViewToolbar({
   fullscreenButton: HTMLButtonElement;
   children: React.ReactNode;
 }) {
-  const [expanded, setExpanded] = useState<string | null>(null);
+  // The expanded error, and the room for its whole text up to the right edge of the toolbar
+  const [expanded, setExpanded] = useState<{ text: string; width: number } | null>(null);
   const error = status.kind === "error";
+  const open = error && expanded?.text === status.text;
   return (
     <div className="metanno-viewer__status">
       <span
         className={[
           "metanno-viewer__status-text",
           status.kind && `metanno-viewer__badge metanno-viewer__badge--${status.kind}`,
-          error && expanded === status.text && "metanno-viewer__badge--expanded",
+          open && "metanno-viewer__badge--expanded",
         ]
           .filter(Boolean)
           .join(" ")}
         role={error ? "alert" : undefined}
         title={status.title ?? status.text}
-        onClick={error ? () => setExpanded(expanded === status.text ? null : status.text) : undefined}
+        onClick={
+          error
+            ? (event) => {
+                const bar = event.currentTarget.closest(".metanno-viewer__status")!.getBoundingClientRect();
+                const width = Math.min(640, bar.right - event.currentTarget.getBoundingClientRect().left);
+                setExpanded(open ? null : { text: status.text, width });
+              }
+            : undefined
+        }
       >
         {error ? errorText(status.text) : status.text}
+        {open && (
+          <span className="metanno-viewer__badge-whole" style={{ maxWidth: expanded.width }}>
+            {errorText(status.text)}
+          </span>
+        )}
       </span>
       <div className="metanno-viewer__tray" />
       {children}

@@ -165,7 +165,7 @@ application`,
       // cause remains
       const alert = page.locator(".pret-view").getByRole("alert").filter({ hasText: "Boolean filters require" });
       await alert.click();
-      await expect(alert).toHaveCSS("white-space", "normal");
+      await expect(alert).toHaveCSS("white-space", "pre-wrap");
       await page.locator(".pret-view").getByRole("button", { name: "Dismiss error" }).click();
       assert.equal(await page.locator(".pret-view").getByRole("alert").count(), 0);
       await active.fill("= false");

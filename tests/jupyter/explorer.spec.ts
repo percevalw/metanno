@@ -198,8 +198,12 @@ test("notebook and source view lifecycle", async ({ page }) => {
   const kernelBadge = annotation.locator(".metanno-viewer__badge--error");
   await expect(kernelBadge).toHaveText("Kernel disconnected");
   await expect(kernelBadge).toHaveAttribute("title", "Reconnect the kernel or rerun the originating cell");
+  // A click shows the whole error over the view, and the toolbar keeps its height
+  const annotationToolbar = annotation.locator(".metanno-viewer__view > .metanno-viewer__status");
+  const height = (await annotationToolbar.boundingBox()).height;
   await kernelBadge.click();
-  await expect(kernelBadge).toHaveCSS("white-space", "normal");
+  await expect(kernelBadge.locator(".metanno-viewer__badge-whole")).toHaveCSS("white-space", "pre-wrap");
+  assert.equal((await annotationToolbar.boundingBox()).height, height);
   await annotation.getByRole("button", { name: "Reload view", exact: true }).click();
   await annotation.getByText("Updated todo", { exact: true }).waitFor({ timeout: 120000 });
   await page.waitForFunction(

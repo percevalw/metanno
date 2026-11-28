@@ -120,17 +120,21 @@ function SourceView({ explorer, pretService, initialResource, fullscreenButton }
           }
           const operationId = String(data.operation_id || "");
           const queryTable = tableLabel(String(data.source), String(data.table));
+          // The request that opened the view or the widgets that asked for a query show its error, which the query
+          // statuses must not hide, eg a view whose recipe fails before any widget shows, then the queued, running
+          // and failed events of that same query. Opening the view again replaces the error
+          const show = (next: TabStatus) => setStatus((status) => (status.kind === "error" ? status : next));
           if (data.phase === "queued") {
-            setStatus({ text: `Waiting for query worker, ${queryTable}`, kind: "busy" });
+            show({ text: `Waiting for query worker, ${queryTable}`, kind: "busy" });
           } else if (data.phase === "running") {
             activeQueryRef.current = operationId;
-            setStatus({ text: `Querying ${queryTable}`, kind: "busy" });
+            show({ text: `Querying ${queryTable}`, kind: "busy" });
           } else if (data.phase === "completed") {
             if (activeQueryRef.current === operationId) activeQueryRef.current = null;
-            setStatus({ text: data.rows == null ? queryTable : `${queryTable}, ${data.rows} rows` });
+            show({ text: data.rows == null ? queryTable : `${queryTable}, ${data.rows} rows` });
           } else if (data.phase === "failed") {
             if (activeQueryRef.current === operationId) activeQueryRef.current = null;
-            setStatus({ text: `Query failed for ${queryTable}` });
+            show({ text: `Query failed for ${queryTable}` });
           }
         });
         setReady(true);

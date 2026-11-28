@@ -203,7 +203,8 @@ PILL_SX = {
     "py": "5px",
     "borderRadius": "lg",
     "boxShadow": "md",
-    "fontSize": "sm",
+    # The size of the JupyterLab toolbar, so these pills look like the states of the tab next to them
+    "fontSize": "var(--jp-ui-font-size1, 13px)",
     "lineHeight": "20px",
     "whiteSpace": "nowrap",
     "pointerEvents": "auto",
@@ -211,38 +212,66 @@ PILL_SX = {
 
 
 @component
-def StatusBadge(label, kind="busy", on_dismiss=None):
+def StatusBadge(label, kind="busy", on_dismiss=None, toolbar=False):
     """
     Show a status as a pill, in blue with a spinner for a work in progress (`kind` "busy") or in red for an "error". A
-    long label is cut, and shown whole on hover, and over several lines after a click on an error
+    long label is cut, and shown whole on hover, and over several lines after a click on an error. In the `toolbar`
+    of a Metanno tab, the whole error goes over the view under the toolbar, so that the toolbar keeps its height
     """
     error = kind == "error"
     expanded, set_expanded = use_state(False)
+    pill = use_ref(None)
+    # Where the whole error of a toolbar pill goes, from the end of the pill with the most room up to the edge of the
+    # toolbar, eg leftwards for a pill on the right of a narrow tab
+    side, set_side = use_state(None)
+
+    def toggle(event):
+        if toolbar and not expanded:
+            box = pill.current.getBoundingClientRect()
+            bar = pill.current.closest(".metanno-viewer__status").getBoundingClientRect()
+            left, right = box.right - bar.left, bar.right - box.left
+            set_side(
+                {"right": 0, "maxWidth": min(640, left)} if left > right else {"left": 0, "maxWidth": min(640, right)}
+            )
+        set_expanded(not expanded)
+
+    look = {
+        **PILL_SX,
+        "cursor": "pointer" if error else None,
+        # A work in progress looks like the soft buttons of the forms, so it shows that a click was taken
+        "bgcolor": "danger.softBg" if error else "primary.softBg",
+        "color": "danger.softColor" if error else "primary.softColor",
+    }
+    whole = {"whiteSpace": "pre-wrap", "maxWidth": 640, "overflowWrap": "anywhere"}
+    content = [
+        CircularProgress(size="sm", color="primary", sx={"--CircularProgress-size": "16px"}) if not error else None,
+        span(label, style={"overflow": "hidden", "textOverflow": "ellipsis"}),
+        IconButton(
+            "×",
+            size="sm",
+            variant="plain",
+            color="danger",
+            on_click=on_dismiss,
+            aria_label="Dismiss error",
+            sx={"minWidth": 20, "minHeight": 20, "my": -0.5, "mr": -0.75, "fontSize": "lg"},
+        )
+        if on_dismiss
+        else None,
+    ]
     return Tooltip(
         Box(
-            CircularProgress(size="sm", color="primary", sx={"--CircularProgress-size": "16px"}) if not error else None,
-            span(label, style={"overflow": "hidden", "textOverflow": "ellipsis"}),
-            IconButton(
-                "×",
-                size="sm",
-                variant="plain",
-                color="danger",
-                on_click=on_dismiss,
-                aria_label="Dismiss error",
-                sx={"minWidth": 20, "minHeight": 20, "my": -0.5, "mr": -0.75, "fontSize": "lg"},
+            *content,
+            # The whole error over the cut pill
+            Box(
+                *content,
+                sx={**look, **whole, "position": "absolute", "top": 0, "zIndex": 10, "width": "max-content", **side},
             )
-            if on_dismiss
+            if expanded and toolbar
             else None,
+            ref=pill,
             role="alert" if error else "status",
-            on_click=(lambda event: set_expanded(not expanded)) if error else None,
-            sx={
-                **PILL_SX,
-                **({"whiteSpace": "normal", "maxWidth": 640, "overflowWrap": "anywhere"} if expanded else {}),
-                "cursor": "pointer" if error else None,
-                # A work in progress looks like the soft buttons of the forms, so it shows that a click was taken
-                "bgcolor": "danger.softBg" if error else "primary.softBg",
-                "color": "danger.softColor" if error else "primary.softColor",
-            },
+            on_click=toggle if error else None,
+            sx={**look, **(whole if expanded and not toolbar else {}), "position": "relative" if toolbar else None},
         ),
         title="" if expanded else label,
         size="sm",
@@ -259,17 +288,23 @@ STACK_CORNERS = {
 
 
 @component
-def StatusStack(statuses, corner=None):
+def StatusStack(statuses, corner=None, toolbar=False):
     """
     Show statuses as StatusBadge, at most two, and then a "+N" badge that lists the others in a menu. The badges
     stack over a `corner` of the positioned parent, "top-right" or "bottom-right", or line up in a row without one,
-    as in the toolbar of a Metanno tab. `statuses` holds `{"kind", "label", "on_dismiss"}` dicts
+    as in the `toolbar` of a Metanno tab. `statuses` holds `{"kind", "label", "on_dismiss"}` dicts
     """
     if not len(statuses):
         return None
     shown = statuses if len(statuses) <= 2 else statuses[:1]
     badges = [
-        StatusBadge(label=status["label"], kind=status["kind"], on_dismiss=status["on_dismiss"], key=status["label"])
+        StatusBadge(
+            label=status["label"],
+            kind=status["kind"],
+            on_dismiss=status["on_dismiss"],
+            toolbar=toolbar,
+            key=status["label"],
+        )
         for status in shown
     ]
     if len(statuses) > 2:
@@ -361,7 +396,7 @@ def StatusTray(status):
 
     use_effect(forget_dismissals)
 
-    stack = StatusStack(statuses=statuses, corner=None if slot else "top-right")
+    stack = StatusStack(statuses=statuses, corner=None if slot else "top-right", toolbar=slot is not None)
     return span(Portal(stack, container=slot) if slot else stack, ref=anchor, style={"display": "contents"})
 
 
