@@ -11,7 +11,7 @@ import pytest
 import yaml
 
 from metanno.viewer.config import ConfigError, config_file, load_config
-from metanno.viewer.sources import QueryError, SourceCatalog, is_dataset
+from metanno.viewer.sources import QueryError, SourceCatalog, is_dataset, read_early_trino_timestamps
 
 
 def test_nearest_configuration_and_explicit_overrides(tmp_path, tmp_path_factory, config_path, monkeypatch):
@@ -535,3 +535,21 @@ def test_annotation_files_are_a_read_only_source_on_the_default_connection(tmp_p
     # The copy lives in the connection of the other sources, so relations between them run in one query
     catalog.connection("local").raw_sql("CREATE TABLE notes AS SELECT 1 AS todo_id")
     assert todos.get_backend() is catalog.table("planner", "notes").get_backend()
+
+
+def test_trino_timestamps_before_year_1_keep_their_value():
+    """
+    A Trino timestamp before year 1, eg in a column of times of day, goes into the Arrow timestamp column of a
+    page instead of failing the query
+    """
+    pytest.importorskip("trino")
+    import pyarrow as pa
+    from trino.mapper import TimestampValueMapper
+
+    read_early_trino_timestamps()
+    read_early_trino_timestamps()
+    values = [TimestampValueMapper(3).map(value) for value in ["0000-12-31 23:51:39.000", "2025-06-01 09:45:44.123"]]
+    assert pa.array(values, pa.timestamp("ms")).cast(pa.string()).to_pylist() == [
+        "0000-12-31 23:51:39.000",
+        "2025-06-01 09:45:44.123",
+    ]
