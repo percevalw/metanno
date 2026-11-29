@@ -26,6 +26,28 @@ class QueryError(RuntimeError):
     """
 
 
+def read_early_trino_timestamps():
+    """
+    Read the Trino timestamps before year 1 as numpy datetime64, since a Python datetime cannot hold them and the trino
+    driver then fails the whole query, eg on `0000-12-31 23:51:39` in a column of times of day. Arrow keeps them in
+    the timestamp column of the page
+    """
+    import numpy as np
+    from trino.mapper import TimestampValueMapper
+
+    read = TimestampValueMapper.map
+    if read.__name__ == "read_early":
+        return
+
+    def read_early(mapper, value):
+        try:
+            return read(mapper, value)
+        except ValueError:
+            return np.datetime64(value.replace(" ", "T"))
+
+    TimestampValueMapper.map = read_early
+
+
 def is_remote(uri):
     """
     Say whether a location is listed through the connection, eg hdfs://, s3a:// or gs://, rather than a local path
@@ -272,6 +294,8 @@ class SourceCatalog:
                     "Metanno data explorer kernel environment, a factory module must be beside metanno.yaml or "
                     "installed in that environment"
                 ) from exc
+            if backend.name == "trino":
+                read_early_trino_timestamps()
             self.connections[name] = backend
             return backend
 
