@@ -702,6 +702,7 @@ def test_recipe_parameters_describe_fields_and_check_values():
     from typing import Annotated, Literal, Optional
 
     from metanno import Column
+    from metanno.recipes.data_widget_factory import FieldSpec
     from metanno.viewer.recipes import check_parameters, recipe_parameters
 
     def main(
@@ -728,6 +729,16 @@ def test_recipe_parameters_describe_fields_and_check_values():
             at most
         """
 
+    def nested(store, fields: list[FieldSpec] | None = None):
+        pass
+
+    def columns(
+        store,
+        shown: Annotated[list[str], Column("todos")] = [],
+        fields: Annotated[list[FieldSpec] | None, Column("todos")] = None,
+    ):
+        pass
+
     fields = {field["name"]: field for field in recipe_parameters(main)}
     assert list(fields) == ["mode", "limit", "title", "todo_key", "show_done", "tags"]
     assert fields["mode"] == {
@@ -737,12 +748,35 @@ def test_recipe_parameters_describe_fields_and_check_values():
         "default": None,
         "choices": ["todo", "done"],
         "table": None,
+        "schema": None,
         "description": "Todos to show",
     }
     assert fields["limit"]["kind"] == "integer" and fields["limit"]["description"] == "Number of todos, at most"
     assert fields["title"]["kind"] == "text" and not fields["title"]["required"]
     assert fields["todo_key"]["kind"] == "column" and fields["todo_key"]["table"] == "todos"
     assert fields["show_done"]["kind"] == "boolean" and fields["tags"]["kind"] == "json"
+    # A nested parameter gives its JSON schema to the nested fields of the form, a callable part being left empty
+    assert fields["tags"]["schema"] == {"items": {}, "type": "array"}
+    fields = {field["name"]: field for field in recipe_parameters(nested)}
+    # FieldSpec has a text and a choice variant told apart by their kind, only the choice one taking options
+    items = fields["fields"]["schema"]["items"]
+    assert items["discriminator"]["propertyName"] == "kind"
+    assert items["oneOf"] == [{"$ref": "#/$defs/TextFieldSpec"}, {"$ref": "#/$defs/ChoiceFieldSpec"}]
+    defs = fields["fields"]["schema"]["$defs"]
+    assert "options" not in defs["TextFieldSpec"]["properties"]
+    assert defs["ChoiceFieldSpec"]["properties"]["options"]["anyOf"][1] == {}
+    # Column on a list marks the texts naming a column of the table, and a list of FieldSpec as the fields of the table
+    fields = {field["name"]: field for field in recipe_parameters(columns)}
+    assert fields["shown"]["kind"] == "json" and fields["shown"]["table"] == "todos"
+    assert fields["shown"]["schema"]["items"] == {"type": "string", "column_of": "todos"}
+    assert fields["fields"]["schema"]["column_fields"] == "todos"
+    for variant in ("TextFieldSpec", "ChoiceFieldSpec"):
+        assert fields["fields"]["schema"]["$defs"][variant]["properties"]["key"]["column_of"] == "todos"
+    assert check_parameters(columns, {"shown": ["title"], "fields": [{"key": "title", "kind": "text"}]}) == {}
+    # An error in a nested value says where it is, eg the card of a FieldSpec without kind
+    assert check_parameters(columns, {"fields": [{"key": "title", "kind": "text"}, {"key": "done"}]}) == {
+        "fields": "item 2, kind: Field required"
+    }
     # Text values cast like the recipe call, a missing required value and a wrong type are reported by parameter
     assert check_parameters(main, {"mode": "todo", "limit": "5"}) == {}
     assert check_parameters(main, {"limit": "many"}) == {

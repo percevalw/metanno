@@ -5,7 +5,7 @@
 ### Annotation widgets
 
 - A select field no longer erases a value that is not among its options, eg `legacy` with the options `good` and `poor`.
-- `FieldSpec` no longer requires `options`, eg for a text field `{"key": "comment", "kind": "text"}`.
+- `FieldSpec` is now a union of `TextFieldSpec` and `ChoiceFieldSpec`, so a text field no longer needs `options`.
 
 ### JupyterLab viewer
 
@@ -13,6 +13,8 @@
 - Trino timestamps before year 1, eg `0000-12-31 23:51:39`, no longer fail the page.
 - A `databases` source with catalogs, eg Trino, now lists its catalogs first and loads a catalog's databases only when you click it.
 - An explorer view now has an Edit recipe button that reopens its recipe form.
+- Recipe parameters typed with lists and dicts, eg `fields: list[FieldSpec]`, now get form fields instead of a JSON text box.
+- A `Column(table)` parameter can now be a list, eg `list[str]`, whose fields suggest the columns of the table.
 
 ## v2.0.0-beta.10 (2026-11-27)
 

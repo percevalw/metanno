@@ -332,9 +332,20 @@ def test_recipe_tables_open_a_form_until_each_store_key_has_a_table(tmp_path, mo
     assert kernel.dispatch("list_views", {"root": str(tmp_path)})["recipes"] == [
         {"name": "todo_tags", "tables": form["tables"]}
     ]
-    # Column parameters offer the columns of the picked table
-    kernel.sources.connection("local").raw_sql("CREATE TABLE notes AS SELECT 1 AS note_id, 'a' AS text")
-    assert kernel.dispatch("table_columns", {"source": "planner", "table": "notes"}) == {"columns": ["note_id", "text"]}
+    # Column parameters offer the columns of the picked table, and the read only field of each, of the kind its type
+    # gives, eg tags for a list of texts
+    kernel.sources.connection("local").raw_sql(
+        "CREATE TABLE notes AS SELECT 1 AS note_id, 'a' AS text, ['x'] AS labels, true AS done"
+    )
+    assert kernel.dispatch("table_columns", {"source": "planner", "table": "notes"}) == {
+        "columns": ["note_id", "text", "labels", "done"],
+        "fields": [
+            {"key": "note_id", "kind": "text", "editable": False},
+            {"key": "text", "kind": "text", "editable": False},
+            {"key": "labels", "kind": "multi-text", "editable": False},
+            {"key": "done", "kind": "boolean", "editable": False},
+        ],
+    }
     # A new form starts from the tables listed so far
     kernel.sources.connection("local").raw_sql("CREATE TABLE todos AS SELECT 1 AS todo_id")
     kernel.dispatch("list_tables", {"source": "planner"})

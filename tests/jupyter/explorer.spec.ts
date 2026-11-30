@@ -741,3 +741,102 @@ test("optional recipe table", async ({ page }) => {
   await open.click();
   await page.getByText("Keys: todos, lists", { exact: true }).waitFor({ timeout: 60000 });
 });
+
+test("nested recipe parameters", async ({ page }) => {
+  test.setTimeout(180000);
+  const { configurationPath } = await openExplorer(page);
+  // fields is a list of FieldSpec dicts and tags a list of texts, the view shows the values it was given
+  fs.writeFileSync(
+    path.join(path.dirname(configurationPath), "recipes", "todo_fields.py"),
+    [
+      "import json",
+      "from typing import Annotated, TypedDict",
+      "",
+      "from pret import DataFrame",
+      "from pret.react import div",
+      "",
+      "from metanno import Column, RecipeTable",
+      "from metanno.recipes.data_widget_factory import FieldSpec",
+      "",
+      "",
+      "class Tables(TypedDict):",
+      '    todos: Annotated[DataFrame, RecipeTable("Todo items", keywords=["todo"])]',
+      "",
+      "",
+      "def main(",
+      "    store: Tables,",
+      '    fields: Annotated[list[FieldSpec] | None, Column("todos")] = None,',
+      "    tags: list[str] = [],",
+      "):",
+      '    return div("Values: " + json.dumps({"fields": fields, "tags": tags}, sort_keys=True))',
+      "",
+    ].join("\n")
+  );
+  await page.evaluate(async () => {
+    await window.jupyterapp.commands.execute("metanno-viewer:open-resource");
+  });
+  const sidebar = page.locator("#metanno-viewer-sidebar");
+  await sidebar.getByRole("button", { name: "Reload configuration", exact: true }).click();
+  const fixture = sidebar
+    .locator(".metanno-viewer__group")
+    .filter({ has: page.getByRole("button", { name: "fixture", exact: true }) })
+    .first();
+  await fixture.getByRole("button", { name: "fixture", exact: true }).click();
+  await fixture.getByRole("button", { name: "todos", exact: true }).waitFor({ timeout: 60000 });
+  await sidebar.getByRole("button", { name: "todo_fields", exact: true }).click();
+  const form = page.getByRole("form", { name: "Tables of todo_fields" });
+  await form.locator('input[aria-label="Table for todos"]').click();
+  await page.getByRole("option", { name: "fixture.todos", exact: true }).click();
+  // A FieldSpec is a row with a text input for its key, a select for its kind, a checkbox for editable and tags
+  // for its options under the row
+  await form.getByRole("button", { name: "Add fields", exact: true }).click();
+  await form.locator('input[aria-label="Parameter fields 1 key"]').fill("quality");
+  // Only the choice kinds of a FieldSpec take options
+  await expect(form.locator('input[aria-label="Parameter fields 1 options"]')).toHaveCount(0);
+  await form.locator('select[aria-label="Parameter fields 1 kind"]').selectOption({ label: "select" });
+  await form.locator('input[aria-label="Parameter fields 1 editable"]').check();
+  const options = form.locator('input[aria-label="Parameter fields 1 options"]');
+  await options.fill("good");
+  await options.press("Enter");
+  await options.fill("poor");
+  await options.press("Enter");
+  // The box of a FieldSpec holds the labels of its keys
+  await expect(form.locator(".metanno-viewer__schema-item").getByText("kind", { exact: true })).toBeVisible();
+  const tags = form.locator('input[aria-label="Parameter tags"]');
+  await tags.fill("urgent");
+  await tags.press("Enter");
+  // Edit as JSON shows the same value as text
+  await form.getByRole("button", { name: "Edit as JSON", exact: true }).first().click();
+  await expect(form.locator('input[aria-label="Parameter fields"]')).toHaveValue(
+    '[{"key":"quality","kind":"select","editable":true,"options":["good","poor"]}]'
+  );
+  await form.getByRole("button", { name: "Edit as fields", exact: true }).click();
+  await form.getByRole("button", { name: "Open view", exact: true }).click();
+  const values =
+    'Values: {"fields": [{"editable": true, "key": "quality", "kind": "select", "options": ["good", "poor"]}], ' +
+    '"tags": ["urgent"]}';
+  await page.getByText(values, { exact: true }).waitFor({ timeout: 60000 });
+  // Edit recipe shows the fields and tags of the view again
+  await page.getByRole("button", { name: "Edit recipe", exact: true }).click();
+  await expect(form.locator('input[aria-label="Parameter fields 1 key"]')).toHaveValue("quality");
+  await expect(form.locator(".metanno-viewer__schema-tag")).toHaveText(["good×", "poor×", "urgent×"]);
+  // A FieldSpec whose key is a column of todos takes the read only field of that column, and Add every column adds the
+  // field of each column not listed yet
+  await form.getByRole("button", { name: "Add fields", exact: true }).click();
+  await form.locator('input[aria-label="Parameter fields 2 key"]').fill("text");
+  await expect(form.locator('select[aria-label="Parameter fields 2 kind"]')).toHaveValue('"text"');
+  await expect(form.locator('input[aria-label="Parameter fields 2 editable"]')).not.toBeChecked();
+  await expect(form.locator('input[aria-label="Parameter fields 2 options"]')).toHaveCount(0);
+  await form.getByRole("button", { name: "Add every column", exact: true }).click();
+  const keys = form.locator('input[aria-label$=" key"]');
+  await expect
+    .poll(() => keys.evaluateAll((inputs) => inputs.map((input) => input.value)))
+    .toEqual(["quality", "text", "id"]);
+  // Dragging the handle of a field moves it in the list
+  await form
+    .getByRole("button", { name: "Move Parameter fields 3", exact: true })
+    .dragTo(form.getByRole("button", { name: "Move Parameter fields 1", exact: true }));
+  await expect
+    .poll(() => keys.evaluateAll((inputs) => inputs.map((input) => input.value)))
+    .toEqual(["id", "quality", "text"]);
+});
