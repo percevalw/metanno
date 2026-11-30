@@ -48,6 +48,8 @@ export type RecipeFormData = {
   parameters: RecipeParameter[];
   values: Record<string, unknown>;
   errors: Record<string, string>;
+  // Whether Edit recipe asked for the form, the keys missing from the view then stay empty
+  edit: boolean;
 };
 
 // A dataset given by its location, eg by an HDFS file browser extension, opened as the table of the source containing

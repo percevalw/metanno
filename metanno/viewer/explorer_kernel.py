@@ -175,10 +175,10 @@ class DataExplorerKernel(IPythonKernel):
                 declared = getattr(recipe, "tables", None) or {}
                 errors = check_parameters(recipe.main, definition.parameters) if recipe is not None else {}
                 missing = [key for key, table in declared.items() if table["required"] and key not in definition.tables]
-                if not definition.tables or missing or errors:
+                if data.get("edit") or not definition.tables or missing or errors:
                     # The tab shows a table picker for each Store key of the recipe and a field for each of its
-                    # parameters instead of an error, prefilled with the tables and values the view already has, see
-                    # RecipeForm
+                    # parameters instead of an error, or when Edit recipe asks for them, prefilled with the tables and
+                    # values the view already has, see RecipeForm
                     form = {
                         "recipe": definition.recipe,
                         "tables": declared,
@@ -188,6 +188,7 @@ class DataExplorerKernel(IPythonKernel):
                         "parameters": recipe_parameters(recipe.main) if recipe is not None else [],
                         "values": definition.parameters,
                         "errors": errors,
+                        "edit": bool(data.get("edit")),
                     }
                     reply = {"form": form, "view": definition.recipe, "choices": list(recipes)}
                     send_message(comm, "response", method, request_id=request_id, data=reply)

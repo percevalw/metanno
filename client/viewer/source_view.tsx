@@ -63,8 +63,9 @@ function SourceView({ explorer, pretService, initialResource, fullscreenButton }
       ? { recipe: initialResource.name, tables: initialResource.tables ?? {}, parameters: {} }
       : null
   );
-  // Table pickers the kernel asked for instead of a view
+  // Table pickers the kernel asked for instead of a view, or that Edit recipe asked for with the view prefilled
   const [form, setForm] = useState<RecipeFormData | null>(null);
+  const [editing, setEditing] = useState(false);
   const [connection, setConnection] = useState<string | null>(null);
   const [shown, setShown] = useState<{
     view: string;
@@ -168,20 +169,15 @@ function SourceView({ explorer, pretService, initialResource, fullscreenButton }
       : initialResource.kind === "view"
       ? "open_saved_view"
       : "open_table_view";
-    const params = picked
-      ? {
-          recipe: picked.recipe,
-          tables: picked.tables,
-          parameters: picked.parameters,
-          view_ref: id,
-          ...(connection ? { connection } : {}),
-        }
-      : {
-          ...initialResource,
-          view_ref: id,
-          ...(recipe ? { recipe } : {}),
-          ...(connection ? { connection } : {}),
-        };
+    const params = {
+      ...(picked
+        ? { recipe: picked.recipe, tables: picked.tables, parameters: picked.parameters }
+        : { ...initialResource, ...(recipe ? { recipe } : {}) }),
+      view_ref: id,
+      ...(connection ? { connection } : {}),
+      // The kernel then sends the form of the view instead of rendering it
+      ...(editing ? { edit: true } : {}),
+    };
     setForm(null);
     void manager
       .request<ViewReply>(method, params, 30000)
@@ -223,7 +219,7 @@ function SourceView({ explorer, pretService, initialResource, fullscreenButton }
       if (openedRef) void manager.request("close_view", { view_ref: openedRef });
       if (viewRef.current === id) viewRef.current = null;
     };
-  }, [initialResource, recipe, picked, connection, ready, kernelGeneration, renderPretView]);
+  }, [initialResource, recipe, picked, connection, editing, ready, kernelGeneration, renderPretView]);
 
   return (
     <main className="metanno-viewer__content metanno-viewer__view">
@@ -280,6 +276,11 @@ function SourceView({ explorer, pretService, initialResource, fullscreenButton }
               <span>{shown.connection}</span>
             )}
           </label>
+        )}
+        {viewRef.current && !form && (
+          <button className="metanno-viewer__toolbar-button" onClick={() => setEditing(true)}>
+            Edit recipe
+          </button>
         )}
         {viewRef.current && (
           <details className="metanno-viewer__copy-menu">
@@ -360,7 +361,10 @@ function SourceView({ explorer, pretService, initialResource, fullscreenButton }
           explorer={explorer}
           manager={managerRef.current}
           form={form}
-          onOpen={(tables, parameters) => setPicked({ recipe: form.recipe, tables, parameters })}
+          onOpen={(tables, parameters) => {
+            setEditing(false);
+            setPicked({ recipe: form.recipe, tables, parameters });
+          }}
         />
       )}
       <div className="metanno-viewer__pret-host" ref={hostNodeRef} hidden={Boolean(form)} />
