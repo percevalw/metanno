@@ -113,7 +113,7 @@ class FieldSpec(TypedDict):
     ]
     editable: NotRequired[bool]
     filterable: NotRequired[bool]
-    options: Optional[Union[Sequence[Any], Callable[[Any], Sequence[Any]]]]
+    options: NotRequired[Optional[Union[Sequence[Any], Callable[[Any], Sequence[Any]]]]]
 
 
 def column_kind(column_type):
