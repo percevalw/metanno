@@ -155,10 +155,11 @@ def parameter_signature(main):
     Return the parameters of a recipe main function that the user sets, without store and read_only, with their
     type hints, for recipe_parameters and check_parameters
     """
-    hints = typing.get_type_hints(main, include_extras=True)
+    # The annotations as written, eg Annotated[str | None, Column("notes")] for a parameter defaulting to None, which
+    # typing.get_type_hints wraps in Optional before Python 3.11, hiding its Column
     return [
-        (name, parameter, hints.get(name, typing.Any))
-        for name, parameter in inspect.signature(main).parameters.items()
+        (name, parameter, typing.Any if parameter.annotation is inspect.Parameter.empty else parameter.annotation)
+        for name, parameter in inspect.signature(main, eval_str=True).parameters.items()
         if name not in ("store", "read_only")
         and parameter.kind not in (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD)
     ]
