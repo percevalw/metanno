@@ -5,6 +5,7 @@
 ### Annotation widgets
 
 - A select field no longer erases a value that is not among its options, eg `legacy` with the options `good` and `poor`.
+- `FieldSpec` no longer requires `options`, eg for a text field `{"key": "comment", "kind": "text"}`.
 
 ### JupyterLab viewer
 
