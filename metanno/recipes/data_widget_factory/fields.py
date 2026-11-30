@@ -331,7 +331,7 @@ def render_select_field(
             Select(
                 *(Option(str(c), value=c) for c in select_options),
                 value=selected,
-                on_change=lambda event, val: on_field_change(key, list(val)),
+                on_change=lambda event, val: on_field_change(key, list(val)) if event else None,
                 multiple=True,
                 disabled=not editable,
                 placeholder=MIXED_VALUES_LABEL if is_mixed else None,
@@ -403,7 +403,7 @@ def render_select_field(
                 *select_default_option,
                 *(Option(str(c), value=c) for c in select_options),
                 value=None if is_mixed else value,
-                on_change=lambda event, val: on_field_change(key, val),
+                on_change=lambda event, val: on_field_change(key, val) if event else None,
                 disabled=not editable,
                 placeholder=MIXED_VALUES_LABEL if is_mixed else None,
                 size="sm",
