@@ -268,8 +268,10 @@ export function RecipeForm({
   const [picks, setPicks] = useState(() => prefill(form));
   // Keys filled from the database of another pick, emptied when the user picks a table so they follow the new pick
   const [filled, setFilled] = useState(() => new Set<string>());
-  // Optional keys the user set to None, which the filling below leaves empty
-  const [cleared, setCleared] = useState(() => new Set<string>());
+  // Optional keys the user set to None, which the filling below leaves empty, eg the keys an edited view left out
+  const [cleared, setCleared] = useState(
+    () => new Set(form.edit ? Object.keys(form.tables).filter((key) => !form.current[key]) : [])
+  );
   // Field texts of the parameters, and the columns of the picked tables offered by Column parameters
   const [inputs, setInputs] = useState(() =>
     Object.fromEntries(

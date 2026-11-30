@@ -695,8 +695,8 @@ test("optional recipe table", async ({ page }) => {
       '    lists: NotRequired[Annotated[DataFrame, RecipeTable("Lists of the todos", keywords=["list"])]]',
       "",
       "",
-      "def main(store: Tables):",
-      '    return div("Store keys: " + ", ".join(key for key in ("todos", "lists") if key in store))',
+      'def main(store: Tables, prefix: str = "Store keys"):',
+      '    return div(prefix + ": " + ", ".join(key for key in ("todos", "lists") if key in store))',
       "",
     ].join("\n")
   );
@@ -728,6 +728,16 @@ test("optional recipe table", async ({ page }) => {
   await expect(lists).toHaveValue("");
   await page.waitForTimeout(1000);
   await expect(lists).toHaveValue("");
+  await form.locator('input[aria-label="Parameter prefix"]').fill("Keys");
   await open.click();
-  await page.getByText("Store keys: todos", { exact: true }).waitFor({ timeout: 60000 });
+  await page.getByText("Keys: todos", { exact: true }).waitFor({ timeout: 60000 });
+  // Edit recipe shows the form again with the tables and parameters of the view, to add the forgotten lists table
+  await page.getByRole("button", { name: "Edit recipe", exact: true }).click();
+  await expect(todos).toHaveValue("fixture.todos");
+  await expect(lists).toHaveValue("");
+  await expect(form.locator('input[aria-label="Parameter prefix"]')).toHaveValue("Keys");
+  await lists.click();
+  await page.getByRole("option", { name: "fixture.lists", exact: true }).click();
+  await open.click();
+  await page.getByText("Keys: todos, lists", { exact: true }).waitFor({ timeout: 60000 });
 });
