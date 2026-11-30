@@ -107,9 +107,11 @@ select.metanno-viewer__recipe-input {
   background: var(--jp-layout-color1);
 }
 
+/* The toolbar keeps its height, a tall recipe form scrolls below it instead of squeezing it */
 .metanno-viewer__status {
   box-sizing: border-box;
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   min-height: 20px;
   margin: 0 10px;
