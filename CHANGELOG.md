@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Annotation widgets
+
+- A select field no longer erases a value that is not among its options, eg `legacy` with the options `good` and `poor`.
+
 ### JupyterLab viewer
 
 - A view whose recipe fails before it shows any widget, for instance because the database driver of its connection is not installed, now keeps its error as a pill in the toolbar of its tab, instead of a grey "Query failed for ..." that replaced it and left the error only in the browser console. The pills of the widgets in that toolbar now use its font size. A click on an error pill shows the whole message with its line breaks, eg the line of SQL a duckdb error points at, and in the toolbar this message goes over the view so that the toolbar keeps its height.
