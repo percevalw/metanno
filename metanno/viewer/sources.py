@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 from ibis.common.exceptions import TableNotFound
 
 from .config import ConnectionConfig, SourceConfig, config_file, load_config
+from .ibis_cancellation import CancellableQuery
 
 if TYPE_CHECKING:
     from ibis.expr.types import Table as IbisTable
@@ -155,24 +156,40 @@ def checked_path(path):
     return path
 
 
+# Longest listing of the databases of a catalog, long enough for a large Hive catalog on Trino, while a catalog whose
+# driver hangs gives an error instead of blocking the sidebar
+LISTING_LIMIT = 60
+
+
 def catalog_databases(backend, catalog):
     """
     List the databases of a catalog that hold at least one table the user can see, for SourceCatalog.list_databases
 
-    One information_schema query per catalog is much faster than a list_tables per database, e.g. 47 s instead of 6
-    min on the EDS Trino. A backend without information_schema, e.g. Spark, lists all the databases of the catalog
+    One information_schema query is much faster than a list_tables per database. A backend without
+    information_schema, e.g. Spark, lists all the databases of the catalog. The query is cancelled after LISTING_LIMIT
+    seconds, so a catalog that hangs gives an error instead of holding the query thread of its connection
     """
-    for location in ((catalog, "information_schema"), "information_schema"):
-        try:
-            tables = backend.table("tables", database=location)
-            names = tables.filter(tables.table_catalog == catalog).select("table_schema").distinct().to_pyarrow()
-            return [(catalog, name) for name in names["table_schema"].to_pylist() if name != "information_schema"]
-        except Exception:
-            continue
+    query = CancellableQuery(backend, f"databases of {catalog}")
+    timer = threading.Timer(LISTING_LIMIT, query.cancel)
+    timer.start()
     try:
-        return [(catalog, database) for database in backend.list_databases(catalog=catalog)]
-    except Exception:
-        return []
+        with query:
+            for location in ((catalog, "information_schema"), "information_schema"):
+                try:
+                    tables = backend.table("tables", database=location)
+                    names = tables.filter(tables.table_catalog == catalog).select("table_schema").distinct()
+                    names = names.to_pyarrow()["table_schema"].to_pylist()
+                    return [(catalog, name) for name in names if name != "information_schema"]
+                except Exception:
+                    if query.cancelled:
+                        raise
+            return [(catalog, database) for database in backend.list_databases(catalog=catalog)]
+    except Exception as exc:
+        if query.cancelled:
+            raise QueryError(f"Listing the databases of {catalog} took more than {LISTING_LIMIT} s") from exc
+        raise
+    finally:
+        timer.cancel()
 
 
 def annotation_tables(path):
@@ -384,30 +401,26 @@ class SourceCatalog:
         self.listed[parent] = SourceConfig(name=parent, connection=connection, kind="files", uri=parent)
         return parent, table, connection
 
-    def list_databases(self, source_name):
+    def list_databases(self, source_name, catalog=None):
         """
         List the databases of a `databases` source, each becoming a source the sidebar shows under it
 
-        When the backend has catalogs, e.g. Trino, the databases of every catalog are named `catalog.database`, and
-        only those with a table the user can see are kept
+        When the backend has catalogs, e.g. Trino, this lists the catalogs as `{"name": catalog, "kind": "catalog"}`
+        entries, then with `catalog` the databases of that catalog, named `catalog.database`. Only those with a table
+        the user can see are kept. The sidebar lists the databases of a catalog once it is opened, since listing them
+        for every catalog at once can take minutes
         """
         source = self.source(source_name)
         if source.kind != "databases":
             raise QueryError(f"Source {source_name!r} is not a databases source")
         backend = self.connection(source.connection)
-        if hasattr(backend, "list_catalogs"):
-            catalogs = backend.list_catalogs()
-            # The EDS Trino refuses more than about 16 queries at once, in-process engines such as DuckDB cannot share
-            # their connection between threads
-            workers = 1 if backend.name in {"duckdb", "sqlite"} else 8
-            with ThreadPoolExecutor(workers) as pool:
-                found = [
-                    pair
-                    for pairs in pool.map(lambda name: catalog_databases(backend, name), catalogs)
-                    for pair in pairs
-                ]
-        else:
+        summary = {"connection": source.connection, "connections": [source.connection]}
+        if catalog is None and hasattr(backend, "list_catalogs"):
+            return [{"name": name, "kind": "catalog", **summary} for name in sorted(backend.list_catalogs())]
+        if catalog is None:
             found = [(None, database) for database in backend.list_databases()]
+        else:
+            found = catalog_databases(backend, catalog)
         databases = []
         for catalog, database in sorted(found, key=lambda pair: (pair[0] or "", pair[1])):
             name = f"{catalog}.{database}" if catalog else database
@@ -416,9 +429,7 @@ class SourceCatalog:
             self.listed[name] = SourceConfig(
                 name=name, connection=source.connection, catalog=catalog, database=database
             )
-            databases.append(
-                {"name": name, "kind": "catalogue", "connection": source.connection, "connections": [source.connection]}
-            )
+            databases.append({"name": name, "kind": "catalogue", **summary})
         return databases
 
     def set_connection(self, source_name, connection):

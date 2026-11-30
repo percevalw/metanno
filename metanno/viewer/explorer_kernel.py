@@ -348,7 +348,7 @@ class DataExplorerKernel(IPythonKernel):
             listings = list(self.sources.listings.items())
             return {"listings": [{"source": source, "tables": tables} for (source, _), tables in listings]}
         if method == "list_databases":
-            return {"sources": self.sources.list_databases(data["source"])}
+            return {"sources": self.sources.list_databases(data["source"], data.get("catalog"))}
         if method == "set_source_connection":
             self.sources.set_connection(data["source"], data["connection"])
             return {}
