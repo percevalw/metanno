@@ -19,7 +19,7 @@ import { errorText } from "./view_toolbar";
 
 interface SourceSummary {
   name: string;
-  // catalogue, files or databases
+  // catalogue, files or databases, or catalog for a catalog listed under a databases source
   kind: string;
   connection: string;
   connections: string[];
@@ -281,29 +281,34 @@ function Catalogue({
       outputs.changed.disconnect(update);
     };
   }, [configurationRevision, shown]);
-  const databasesOf = (name: string) => {
-    const state = listed[name];
-    return Array.isArray(state) ? state : [];
+  // Key of the entries listed for a `databases` source or for one of its catalogs, in listed and openDatabases
+  const listingKey = (name: string, catalog?: string) => (catalog === undefined ? name : `${name}\n${catalog}`);
+  // The databases listed under a `databases` source, directly or under its catalogs
+  const databasesOf = (name: string, catalog?: string): SourceSummary[] => {
+    const state = listed[listingKey(name, catalog)];
+    if (!Array.isArray(state)) return [];
+    return state.flatMap((entry) => (entry.kind === "catalog" ? databasesOf(name, entry.name) : [entry]));
   };
   const listedSources = sources.flatMap((item) => databasesOf(item.name));
   const openConnection = [...sources, ...listedSources].find((item) => item.name === source)?.connection;
-  // A `databases` source lists its databases on the first click only, there can be thousands of them
-  const toggleDatabases = (name: string) => {
-    const open = openDatabases.includes(name);
-    if (listed[name] === undefined) listDatabases(name);
-    setOpenDatabases((current) => (open ? current.filter((other) => other !== name) : [...current, name]));
+  // A `databases` source lists its catalogs or databases on the first click only, and a catalog its databases, there
+  // can be thousands of them and a catalog can take minutes
+  const toggleDatabases = (name: string, catalog?: string) => {
+    const key = listingKey(name, catalog);
+    const open = openDatabases.includes(key);
+    if (listed[key] === undefined) listDatabases(name, catalog);
+    setOpenDatabases((current) => (open ? current.filter((other) => other !== key) : [...current, key]));
   };
-  function listDatabases(name: string) {
-    setListed((current) => ({ ...current, [name]: {} }));
+  function listDatabases(name: string, catalog?: string) {
+    const key = listingKey(name, catalog);
+    setListed((current) => ({ ...current, [key]: {} }));
     void explorer
-      .request<{ sources: SourceSummary[] }>("list_databases", { source: name })
+      .request<{ sources: SourceSummary[] }>("list_databases", { source: name, catalog })
       .then((reply) => {
-        setListed((current) => ({ ...current, [name]: reply.data.sources }));
+        setListed((current) => ({ ...current, [key]: reply.data.sources }));
         explorer.reportListing(name, null);
       })
-      .catch((reason) =>
-        setListed((current) => ({ ...current, [name]: { error: String(reason?.message ?? reason) } }))
-      );
+      .catch((reason) => setListed((current) => ({ ...current, [key]: { error: String(reason?.message ?? reason) } })));
   }
   // Menu of the connections a database can be read with, the chosen one becomes its default in metanno.yaml
   const chooseConnection = (event: React.MouseEvent, item: SourceSummary) => {
@@ -502,39 +507,56 @@ function Catalogue({
       {source === item.name && sourceEntries(item, tables ?? [], depth + 1)}
     </div>
   );
-  // A `databases` source row, with its databases or the error of their listing under it once clicked
-  const databasesGroup = (item: SourceSummary) => {
-    const state = listed[item.name];
-    const open = openDatabases.includes(item.name);
+  // A `databases` source row, or the row of one of its catalogs, with its catalogs or databases, or the error of
+  // their listing, under it once clicked
+  const databasesGroup = (item: SourceSummary, catalog?: string) => {
+    const key = listingKey(item.name, catalog);
+    const state = listed[key];
+    const open = openDatabases.includes(key);
+    const depth = catalog === undefined ? 0 : 1;
+    const entries = Array.isArray(state) ? state : [];
+    // A catalog stays while one of its databases matches the search or is open
+    const shown = (entry: SourceSummary) =>
+      matches(entry.name) ||
+      entry.name === source ||
+      (entry.kind === "catalog" &&
+        databasesOf(item.name, entry.name).some((database) => matches(database.name) || database.name === source));
     return (
-      <div className="metanno-viewer__group" key={item.name}>
+      <div className="metanno-viewer__group" key={key}>
         <Row
-          depth={0}
+          depth={depth}
           expanded={open}
-          label={item.name}
-          title={`Databases of the ${item.connection} connection`}
-          onClick={() => toggleDatabases(item.name)}
+          label={catalog ?? item.name}
+          title={catalog === undefined ? `Databases of the ${item.connection} connection` : `Databases of ${catalog}`}
+          onClick={() => toggleDatabases(item.name, catalog)}
         >
-          {Array.isArray(state) && <span className="metanno-viewer__count">{state.length} databases</span>}
-          {connectionLabel(item)}
+          {Array.isArray(state) && (
+            <span className="metanno-viewer__count">
+              {state.length} {state[0]?.kind === "catalog" ? "catalogs" : "databases"}
+            </span>
+          )}
+          {catalog === undefined && connectionLabel(item)}
         </Row>
         {open && state !== undefined && !Array.isArray(state) && state.error && (
           <SidebarError
             text={state.error}
-            onRetry={() => listDatabases(item.name)}
+            onRetry={() => listDatabases(item.name, catalog)}
             onDismiss={() => {
-              setOpenDatabases((current) => current.filter((other) => other !== item.name));
-              setListed(({ [item.name]: _, ...rest }) => rest);
+              setOpenDatabases((current) => current.filter((other) => other !== key));
+              setListed(({ [key]: _, ...rest }) => rest);
             }}
           />
         )}
         {open && state !== undefined && !Array.isArray(state) && !state.error && (
-          <Note depth={1}>Listing databases…</Note>
+          <Note depth={depth + 1}>Listing…</Note>
         )}
-        {open && Array.isArray(state) && state.length === 0 && <Note depth={1}>No databases with tables</Note>}
+        {open && Array.isArray(state) && state.length === 0 && <Note depth={depth + 1}>No databases with tables</Note>}
         {open &&
-          Array.isArray(state) &&
-          state.filter((entry) => matches(entry.name) || entry.name === source).map((entry) => sourceGroup(entry, 1))}
+          entries
+            .filter(shown)
+            .map((entry) =>
+              entry.kind === "catalog" ? databasesGroup(item, entry.name) : sourceGroup(entry, depth + 1)
+            )}
       </div>
     );
   };

@@ -6,6 +6,7 @@
 
 - A view whose recipe fails before it shows any widget, for instance because the database driver of its connection is not installed, now keeps its error as a pill in the toolbar of its tab, instead of a grey "Query failed for ..." that replaced it and left the error only in the browser console. The pills of the widgets in that toolbar now use its font size. A click on an error pill shows the whole message with its line breaks, eg the line of SQL a duckdb error points at, and in the toolbar this message goes over the view so that the toolbar keeps its height.
 - Trino timestamps before year 1, eg `0000-12-31 23:51:39`, no longer fail the page.
+- A `databases` source with catalogs, eg Trino, now lists its catalogs first and loads a catalog's databases only when you click it.
 
 ## v2.0.0-beta.10 (2026-11-27)
 

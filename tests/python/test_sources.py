@@ -291,7 +291,7 @@ def test_explorer_registration_records_the_selected_python(tmp_path):
 def test_sources_switch_connection_and_list_databases(tmp_path):
     """
     Read one database with either of its connections, make one the default in metanno.yaml, and list the
-    databases of a connection as sources
+    catalogs of a connection, then the databases of a catalog as sources
     """
     import duckdb
 
@@ -331,7 +331,11 @@ def test_sources_switch_connection_and_list_databases(tmp_path):
     assert service.source("notes").connection == "slow"
     assert SourceCatalog(path).source("notes").connection == "slow"
 
-    listed = {source["name"] for source in service.list_databases("everything")}
+    # The catalogs are listed first, then the databases with tables of the one the sidebar opens
+    assert {"name": "notes", "kind": "catalog", "connection": "slow", "connections": ["slow"]} in (
+        service.list_databases("everything")
+    )
+    listed = {source["name"] for source in service.list_databases("everything", "notes")}
     assert "notes.cohort" in listed and "notes.main" not in listed
     assert service.list_tables("notes.cohort") == [{"name": "patients", "source": "notes.cohort", "kind": "table"}]
     assert service.table("notes.cohort", "patients").count().execute() == 1
