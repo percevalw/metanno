@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import AutoSuggest from "react-autosuggest";
 import { ExplorerKernelConnection, KernelClient, RecipeFormData, RecipeParameter, TablePick } from "./kernel_client";
+import { SchemaField, TableColumns } from "./schema_field";
 import { tableLabel } from "./source_view";
 
 // A table the pickers can offer, listed by the sidebar, in the annotation files, or in the sources of picked tables
@@ -182,21 +183,30 @@ function parameterValue(parameter: RecipeParameter, input: string | boolean): { 
   return { value: input };
 }
 
-// Field of a recipe parameter, a list of the columns of its table for a Column parameter
+// Field of a recipe parameter, a list of the columns of its table for a Column parameter, whose nested fields also
+// read the columns and their fields from TableColumns
 function ParameterField({
   parameter,
   input,
-  columns,
+  table,
   error,
   onChange,
 }: {
   parameter: RecipeParameter;
   input: string | boolean;
-  columns: string[] | null;
+  table: { columns: string[]; fields: Record<string, unknown>[] } | null;
   error: string | null;
   onChange(input: string | boolean): void;
 }) {
   const label = `Parameter ${parameter.name}`;
+  // A nested parameter shows the fields of its schema, or its JSON text after Edit as JSON or while it does not parse
+  const [raw, setRaw] = useState(false);
+  let nested: { value: unknown } | null = null;
+  if (parameter.schema && !raw) {
+    try {
+      nested = { value: input === "" ? undefined : JSON.parse(input as string) };
+    } catch {}
+  }
   let field: JSX.Element;
   if (parameter.kind === "boolean")
     field = (
@@ -213,7 +223,7 @@ function ParameterField({
     const options =
       parameter.kind === "choice"
         ? parameter.choices!.map((choice, idx) => ({ key: String(idx), text: String(choice) }))
-        : columns && columns.map((name) => ({ key: name, text: name }));
+        : table && table.columns.map((name) => ({ key: name, text: name }));
     field = (
       <SuggestField
         label={label}
@@ -222,12 +232,25 @@ function ParameterField({
         }
         suggestions={options && [...(parameter.required ? [] : [{ key: "", text: "Default" }]), ...options]}
         placeholder={
-          parameter.kind === "column" && !columns ? "Pick its table first" : parameter.required ? "Required" : "Default"
+          parameter.kind === "column" && !table ? "Pick its table first" : parameter.required ? "Required" : "Default"
         }
         onPick={onChange}
       />
     );
-  } else
+  } else if (nested)
+    field = (
+      <TableColumns.Provider value={table}>
+        <SchemaField
+          schema={parameter.schema!}
+          defs={parameter.schema!.$defs ?? {}}
+          value={nested.value}
+          label={label}
+          required={parameter.required}
+          onChange={(value) => onChange(value === undefined ? "" : JSON.stringify(value))}
+        />
+      </TableColumns.Provider>
+    );
+  else
     field = (
       <input
         className="metanno-viewer__recipe-input"
@@ -238,15 +261,23 @@ function ParameterField({
         onChange={(event) => onChange(event.target.value)}
       />
     );
+  // A nested parameter holds several inputs and buttons, which a label would forward its clicks and its name to
+  const Wrapper = parameter.schema ? "div" : "label";
   return (
-    <label className={`metanno-viewer__recipe-field${parameter.kind === "boolean" ? " is-inline" : ""}`}>
+    <Wrapper className={`metanno-viewer__recipe-field${parameter.kind === "boolean" ? " is-inline" : ""}`}>
       <span>
         <strong>{parameter.name}</strong>
         {parameter.description && <span className="metanno-viewer__recipe-description">{parameter.description}</span>}
+        {parameter.schema && " "}
+        {parameter.schema && (
+          <button type="button" className="metanno-viewer__schema-toggle" onClick={() => setRaw(Boolean(nested))}>
+            {nested ? "Edit as JSON" : "Edit as fields"}
+          </button>
+        )}
       </span>
       {field}
       {error && <span className="metanno-viewer__recipe-error">{error}</span>}
-    </label>
+    </Wrapper>
   );
 }
 
@@ -281,7 +312,7 @@ export function RecipeForm({
       ])
     )
   );
-  const [columns, setColumns] = useState<Record<string, string[]>>({});
+  const [columns, setColumns] = useState<Record<string, { columns: string[]; fields: Record<string, unknown>[] }>>({});
   const [candidates, setCandidates] = useState<Record<string, Candidate>>({});
   // Listings still running, whether listed_tables replied, and whether every first listing replied, after which the
   // suggestions show and follow the tables listed later
@@ -425,8 +456,8 @@ export function RecipeForm({
       const pick = parameter.table ? picks[parameter.table] : null;
       if (!pick || columns[candidateKey(pick)]) continue;
       void manager
-        .request<{ columns: string[] }>("table_columns", { ...pick }, 300000)
-        .then((reply) => setColumns((current) => ({ ...current, [candidateKey(pick)]: reply.data.columns })))
+        .request<{ columns: string[]; fields: Record<string, unknown>[] }>("table_columns", { ...pick }, 300000)
+        .then((reply) => setColumns((current) => ({ ...current, [candidateKey(pick)]: reply.data })))
         .catch(() => {});
     }
   }, [picks]);
@@ -517,7 +548,7 @@ export function RecipeForm({
               key={parameter.name}
               parameter={parameter}
               input={inputs[parameter.name]}
-              columns={pick ? columns[candidateKey(pick)] ?? null : null}
+              table={pick ? columns[candidateKey(pick)] ?? null : null}
               error={result.error ?? (submitted ? form.errors[parameter.name] : null)}
               onChange={(input) => setInputs({ ...inputs, [parameter.name]: input })}
             />

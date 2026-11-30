@@ -68,22 +68,28 @@
   color: var(--jp-ui-font-color2);
 }
 
-/* The recipe and connection selectors draw their own arrow, so it keeps some room from the right border */
 .metanno-viewer__recipe {
   box-sizing: border-box;
   height: 30px;
   min-width: 90px;
   max-width: 180px;
-  padding: 0 28px 0 8px;
+  padding: 0 8px;
   border: 1px solid var(--jp-border-color2);
   border-radius: var(--jp-border-radius);
   color: var(--jp-ui-font-color1);
+  font: inherit;
+  cursor: pointer;
+}
+
+/* The recipe and connection selectors and the choices of a recipe form draw their own arrow, so it keeps some room
+   from the right border */
+.metanno-viewer__recipe,
+select.metanno-viewer__recipe-input {
+  padding-right: 28px;
   background: var(--jp-layout-color1)
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
     no-repeat right 10px center;
-  font: inherit;
   appearance: none;
-  cursor: pointer;
 }
 
 .metanno-viewer__recipe:focus-visible {
@@ -609,6 +615,197 @@ button.metanno-viewer__connection:hover {
 .metanno-viewer__recipe-description {
   margin-left: 6px;
   color: var(--jp-ui-font-color2);
+}
+
+/* Nested fields of a parameter (schema_field.tsx): the keys of a dict, one box per dict of a list, and tags */
+.metanno-viewer__schema-toggle {
+  margin-left: 4px;
+  padding: 0;
+  border: none;
+  color: var(--jp-brand-color1);
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.metanno-viewer__recipe-field > span > strong {
+  color: var(--jp-ui-font-color0);
+  font-weight: 600;
+}
+
+.metanno-viewer__schema-object,
+.metanno-viewer__schema-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Each dict, as a list item or the value of a parameter or a key, is a bordered box. Its tint is translucent, so a box
+   nested in another one adds its tint to the one around it, ie shows darker in a light theme and lighter in a dark
+   one */
+.metanno-viewer__schema-object,
+.metanno-viewer__schema-item {
+  border: 1px solid var(--jp-border-color2);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--jp-ui-font-color0) 4%, transparent);
+}
+
+.metanno-viewer__schema-object {
+  padding: 6px;
+}
+
+/* The keys of an item already sit in the box of the item */
+.metanno-viewer__schema-item > .metanno-viewer__schema-object {
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+.metanno-viewer__schema-item.is-target {
+  outline: 2px solid var(--jp-brand-color1);
+}
+
+.metanno-viewer__schema-handle {
+  color: var(--jp-ui-font-color2);
+  cursor: grab;
+  user-select: none;
+}
+
+.metanno-viewer__schema-object > .metanno-viewer__recipe-field > span:first-child,
+.metanno-viewer__schema-line-field > span {
+  color: var(--jp-ui-font-color2);
+  font-size: var(--jp-ui-font-size0);
+  line-height: 16px;
+}
+
+/* Texts, numbers, choices and checkboxes of a dict share lines, each with its label above, and wrap when the dict
+   is too narrow, ObjectFields setting the width each field needs */
+.metanno-viewer__schema-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px 8px;
+}
+
+.metanno-viewer__schema-line-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.metanno-viewer__schema-line-field > input[type="checkbox"] {
+  align-self: flex-start;
+  margin: 8px 0;
+}
+
+/* The Add buttons of a list sit right, apart from the fields, with a plus for one item and a boxed plus for one item
+   per column, drawn as svg so that they stay centered whatever the font */
+.metanno-viewer__schema-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.metanno-viewer__schema-buttons > button {
+  display: inline-flex;
+  align-items: center;
+}
+
+.metanno-viewer__schema-add {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  fill: none;
+  stroke: var(--jp-brand-color1);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+/* Each dict of a list has its drag handle and remove button in the top corners of its box, centered on the 16px line of
+   its first labels */
+.metanno-viewer__schema-item {
+  position: relative;
+  padding: 6px 28px 6px 22px;
+}
+
+.metanno-viewer__schema-item > .metanno-viewer__schema-handle,
+.metanno-viewer__schema-item > .metanno-viewer__schema-remove {
+  position: absolute;
+  top: 6px;
+  display: flex;
+  align-items: center;
+  height: 16px;
+  line-height: 1;
+}
+
+.metanno-viewer__schema-item > .metanno-viewer__schema-handle {
+  left: 6px;
+}
+
+.metanno-viewer__schema-item > .metanno-viewer__schema-remove {
+  right: 2px;
+}
+
+.metanno-viewer__schema-remove {
+  padding: 0 6px;
+  border: none;
+  color: var(--jp-ui-font-color2);
+  background: none;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.metanno-viewer__schema-remove:hover {
+  color: var(--jp-ui-font-color0);
+}
+
+.metanno-viewer__schema-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border: 1px solid var(--jp-border-color1);
+  border-radius: 6px;
+  background: var(--jp-layout-color1);
+}
+
+.metanno-viewer__schema-tags:focus-within {
+  outline: 2px solid var(--jp-brand-color1);
+  outline-offset: -1px;
+}
+
+.metanno-viewer__schema-tags > input {
+  flex: 1 1 80px;
+  min-width: 80px;
+  padding: 2px 4px;
+  border: none;
+  outline: none;
+  color: var(--jp-ui-font-color1);
+  background: none;
+  font: inherit;
+}
+
+.metanno-viewer__schema-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px 2px 8px;
+  border-radius: 12px;
+  color: var(--jp-ui-font-color1);
+  background: var(--jp-layout-color3);
+}
+
+.metanno-viewer__schema-tag > button {
+  padding: 0 4px;
+  border: none;
+  color: var(--jp-ui-font-color2);
+  background: none;
+  font: inherit;
+  cursor: pointer;
 }
 
 .metanno-viewer__recipe-form .react-autosuggest__container {

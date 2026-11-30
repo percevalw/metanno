@@ -340,9 +340,15 @@ class DataExplorerKernel(IPythonKernel):
             path.write_text(yaml.safe_dump(saved, sort_keys=False))
             return {"name": name}
         if method == "table_columns":
-            # Columns of a picked table, offered by the fields of the recipe parameters marked with Column
-            table = self.sources.table(data["source"], data["table"], data.get("connection"))
-            return {"columns": list(table.columns)}
+            from metanno.recipes.data_widget_factory.fields import column_kind
+
+            # Columns of a picked table, offered by the fields of the recipe parameters marked with Column, and the
+            # read only field of each column, of the kind a form without fields gives it, added by Add every column
+            schema = self.sources.table(data["source"], data["table"], data.get("connection")).schema()
+            fields = [
+                {"key": name, "kind": column_kind(str(dtype)), "editable": False} for name, dtype in schema.items()
+            ]
+            return {"columns": list(schema.names), "fields": fields}
         if method == "listed_tables":
             # Tables listed so far by the sidebar or the table pickers, so a new recipe form starts from them instead
             # of listing every source (Spark sources take minutes)

@@ -14,6 +14,7 @@ from pathlib import Path
 
 from confit import Config, validate_arguments
 from pydantic import TypeAdapter, ValidationError
+from pydantic.json_schema import GenerateJsonSchema
 from pydantic_core import to_jsonable_python
 from typing_extensions import NotRequired, is_typeddict
 
@@ -92,9 +93,13 @@ table_view.main = table_view
 
 class Column:
     """
-    Marker of a recipe parameter that names a column of one of its tables, e.g.
-    `entity_key: Annotated[str, Column("entities")] = "entity_id"`, which the table pickers offer as the list of the
-    columns of the table picked for entities
+    Marker of a recipe parameter whose values name columns of one of its tables, for which the recipe form suggests
+    the columns of the table picked for that key, e.g.
+
+    - `entity_key: Annotated[str, Column("entities")] = "entity_id"`, a list of the columns
+    - `shown: Annotated[list[str], Column("entities")]`, tags of columns
+    - `fields: Annotated[list[FieldSpec], Column("entities")]`, form fields whose `key` is a column, which the form can
+      also fill with the fields of every column, of the kind their type gives
     """
 
     def __init__(self, table):
@@ -167,8 +172,15 @@ def recipe_parameters(main):
     -------
     list[dict]
         Name, kind of field (text, integer, number, boolean, choice, column or json), whether it is required, default
-        value, choices of a Literal or Enum, table of a Column and docstring description of each parameter
+        value, choices of a Literal or Enum, table of a Column, JSON schema of a json parameter, from which RecipeForm
+        builds nested fields, and docstring description of each parameter
     """
+
+    class SchemaWithoutCallables(GenerateJsonSchema):
+        # JSON cannot hold a callable, eg the options function of a FieldSpec, so its schema is left empty
+        def handle_invalid_for_json_schema(self, schema, error_info):
+            return {}
+
     descriptions = docstring_descriptions(main)
     parameters = []
     for name, parameter, annotation in parameter_signature(main):
@@ -181,7 +193,7 @@ def recipe_parameters(main):
         if typing.get_origin(annotation) in (typing.Union, types.UnionType) and len(others) == 1:
             annotation = others[0]
         choices = None
-        if table is not None:
+        if table is not None and annotation is str:
             kind = "column"
         elif annotation in (bool, int, float, str):
             kind = {bool: "boolean", int: "integer", float: "number", str: "text"}[annotation]
@@ -191,6 +203,21 @@ def recipe_parameters(main):
             kind, choices = "choice", [member.value for member in annotation]
         else:
             kind = "json"
+        schema = None
+        if kind == "json":
+            schema = TypeAdapter(annotation).json_schema(schema_generator=SchemaWithoutCallables)
+        if schema and table is not None:
+            # The strings naming a column get `column_of`, ie the items of a list of texts or the `key` of each
+            # variant of FieldSpec, and a list of FieldSpec gets `column_fields`, so the form suggests the columns of
+            # the table and can add the field of each column
+            items = schema["items"]
+            refs = [branch["$ref"] for branch in items.get("oneOf", [items]) if "$ref" in branch]
+            for ref in refs:
+                schema["$defs"][ref.split("/")[-1]]["properties"]["key"]["column_of"] = table
+            if refs:
+                schema["column_fields"] = table
+            else:
+                items["column_of"] = table
         required = parameter.default is inspect.Parameter.empty
         parameters.append(
             {
@@ -200,6 +227,7 @@ def recipe_parameters(main):
                 "default": None if required else to_jsonable_python(parameter.default, fallback=str),
                 "choices": choices,
                 "table": table,
+                "schema": schema,
                 "description": descriptions.get(name, ""),
             }
         )
@@ -225,7 +253,14 @@ def check_parameters(main, values):
         try:
             TypeAdapter(annotation).validate_python(values[name])
         except ValidationError as error:
-            errors[name] = error.errors()[0]["msg"]
+            # The place of the first error in a nested value, eg `item 2, kind` in a list of FieldSpec, so that the
+            # form says which card to fix
+            first = error.errors()[0]
+            # A FieldSpec without kind fails on the key that tells its variants apart, which is then the missing key
+            if first["type"] == "union_tag_not_found":
+                first = {"loc": (*first["loc"], first["ctx"]["discriminator"].strip("'")), "msg": "Field required"}
+            place = ", ".join(f"item {part + 1}" if isinstance(part, int) else str(part) for part in first["loc"])
+            errors[name] = f"{place}: {first['msg']}" if place else first["msg"]
     return errors
 
 

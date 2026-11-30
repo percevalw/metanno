@@ -2,6 +2,7 @@ import { SessionContext } from "@jupyterlab/apputils";
 import { PageConfig } from "@jupyterlab/coreutils";
 import { Kernel, KernelMessage, ServiceManager } from "@jupyterlab/services";
 import type { IPretHost } from "pret";
+import type { JsonSchema } from "./schema_field";
 
 export const DATA_COMM_TARGET = "metanno.viewer";
 export const PROTOCOL_VERSION = 1;
@@ -34,6 +35,8 @@ export type RecipeParameter = {
   default: unknown;
   choices: unknown[] | null;
   table: string | null;
+  // JSON schema of a json parameter, eg a list of TypedDicts, from which the form builds nested fields
+  schema: JsonSchema | null;
   description: string;
 };
 

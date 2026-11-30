@@ -19,7 +19,8 @@ from pret_joy import (
     Stack,
     Textarea,
 )
-from typing_extensions import Literal, NotRequired, TypedDict
+from pydantic import Field
+from typing_extensions import Annotated, Literal, NotRequired, TypedDict
 
 MIXED_VALUES_LABEL = "Multiple values"
 
@@ -96,24 +97,35 @@ def TextField(key_name, label, value, editable, on_change, is_mixed, style):
     )
 
 
-class FieldSpec(TypedDict):
+class TextFieldSpec(TypedDict):
+    """
+    Field of a form or a table column showing a text, a checkbox or a link
+    """
+
     key: str
     name: NotRequired[str]
-    kind: Literal[
-        "text",
-        "boolean",
-        "hyperlink",
-        "select",
-        "radio",
-        "autocomplete",
-        "multi-text",
-        "multi-select",
-        "multi-radio",
-        "multi-autocomplete",
-    ]
+    kind: Literal["text", "boolean", "hyperlink"]
+    editable: NotRequired[bool]
+    filterable: NotRequired[bool]
+
+
+class ChoiceFieldSpec(TypedDict):
+    """
+    Field of a form or a table column choosing among `options`, a list or a function of the row, which only suggest
+    texts for "multi-text"
+    """
+
+    key: str
+    name: NotRequired[str]
+    kind: Literal["select", "radio", "autocomplete", "multi-text", "multi-select", "multi-radio", "multi-autocomplete"]
     editable: NotRequired[bool]
     filterable: NotRequired[bool]
     options: NotRequired[Optional[Union[Sequence[Any], Callable[[Any], Sequence[Any]]]]]
+
+
+# Field of a form or a table, whose `kind` tells which of the two above it is, so that the recipe form only offers
+# `options` to the kinds that choose among them
+FieldSpec = Annotated[Union[TextFieldSpec, ChoiceFieldSpec], Field(discriminator="kind")]
 
 
 def column_kind(column_type):
