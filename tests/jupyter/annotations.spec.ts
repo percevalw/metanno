@@ -467,7 +467,11 @@ for (const kind of ["dataframe", "collection"]) {
       { run: true }
     );
     await page.waitForFunction(() => window.factory);
-    const labels = async (id) => (await page.evaluate(() => readRows("todos"))).find((row) => row.id === id).labels;
+    // The Store refuses an edit while the kernel has not accepted the previous one, so we read the labels once it has
+    const labels = async (id) => {
+      await page.waitForFunction(() => !historyState.getSnapshot().pending);
+      return (await page.evaluate(() => readRows("todos"))).find((row) => row.id === id).labels;
+    };
     const table = page.locator(".metanno-table");
     await table.getByRole("gridcell", { name: "1", exact: true }).click();
     await page.waitForFunction(() => String(factory.selected.todos.identities) === "1");
