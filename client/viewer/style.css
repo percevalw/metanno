@@ -615,7 +615,7 @@ button.metanno-viewer__connection:hover {
 }
 
 .metanno-viewer__recipe-description {
-  margin-left: 6px;
+  margin-left: 2px;
   color: var(--jp-ui-font-color2);
 }
 
