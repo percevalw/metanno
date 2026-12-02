@@ -270,6 +270,78 @@ def make_grouped_text():
     )
 
 
+def make_lead_text():
+    """
+    Show the todo of the selected group of a list in a DataFrame text widget, with the table of the todos in a hidden
+    tab
+    """
+    store = create_store(
+        {
+            "lists": DataFrame([{"id": 1}]),
+            "groups": DataFrame([{"id": 1, "list_id": 1}, {"id": 2, "list_id": 1}]),
+            "todos": DataFrame(
+                [
+                    {"id": 1, "group_id": 1, "text": "First group todo"},
+                    {"id": 2, "group_id": 2, "text": "Second group todo"},
+                    {"id": 3, "group_id": 2, "text": "Other todo"},
+                ]
+            ),
+        },
+        sync=True,
+        dataframe_sync="full",
+        dataframe_max_bytes=1024 * 1024,
+    )
+    factory = DataWidgetFactory(
+        store,
+        relations=[
+            DataRelation("lists", "groups", on={"id": "list_id"}),
+            DataRelation("groups", "todos", on={"id": "group_id"}),
+        ],
+    )
+    lists = factory.create_table_widget(
+        store_key="lists",
+        primary_key="id",
+        fields=[{"key": "id", "name": "id", "kind": "text"}],
+        style={"height": "80px"},
+    )
+    groups = factory.create_table_widget(
+        store_key="groups",
+        primary_key="id",
+        fields=[{"key": "id", "name": "id", "kind": "text"}],
+        style={"height": "120px"},
+    )
+    todos = factory.create_table_widget(
+        store_key="todos",
+        primary_key="id",
+        fields=[{"key": "text", "name": "text", "kind": "text"}],
+        follow_parent_selection=True,
+        style={"height": "100%"},
+    )
+    text, _ = factory.create_text_widget(store_text_key="todos", text_key="text", text_primary_key="id")
+    return Application(
+        state={
+            # The text widget scrolls to its first line when its todo changes, so it comes first to keep the tables in
+            # view
+            "view": div(
+                text,
+                lists,
+                groups,
+                div(
+                    Layout(
+                        Panel("Other content", key="Other"),
+                        Panel(todos, key="Todos"),
+                        default_config={"tabs": ["Other", "Todos"]},
+                        style={"height": "100%"},
+                    ),
+                    style={"height": "260px"},
+                ),
+            ),
+            "store": store,
+            "selected": factory.selected_rows,
+        }
+    )
+
+
 def make_label_editing(kind):
     """
     Edit the labels of each todo, a list of strings, from a table and from the form fields that choose several options

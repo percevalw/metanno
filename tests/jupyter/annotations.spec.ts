@@ -445,6 +445,50 @@ test("DataFrame text widget shows the documents of the selected parent and repor
   ]);
 });
 
+test("DataFrame text widget opens on the first todo of the selected group when the todos table is hidden", async ({
+  page,
+}) => {
+  await openNotebook(page, "lead.ipynb", ["from annotation_app import make_lead_text\nmake_lead_text()"], {
+    run: true,
+  });
+  const text = page.locator(".metanno-text-view");
+  const groups = page.locator(".metanno-table").nth(1);
+  const loading = page.locator(".metanno-status-stack [role=status]", { hasText: "Loading data" });
+  // The todos table sits in a hidden tab, so the text widget opens on the first todo of the first group itself
+  await expect(text).toContainText("First group todo");
+  await page.waitForFunction(() => String(factory.selected.todos.identities) === "1");
+  await groups.getByRole("gridcell", { name: "2", exact: true }).click();
+  await expect(text).toContainText("Second group todo");
+  await expect(loading).toHaveCount(0);
+  // The arrow keys go through the todos of the selected group only
+  await text.click();
+  await page.keyboard.press("ArrowRight");
+  await expect(text).toContainText("Other todo");
+  await page.keyboard.press("ArrowRight");
+  await expect(text).toContainText("Second group todo");
+  assert.equal(await page.evaluate(() => String(factory.selected.groups.identities)), "2");
+  // Once its tab is shown, the todos table opens on the first todo of a newly selected group
+  await page.locator(".tab-handle", { hasText: "Todos" }).click();
+  await groups.getByRole("gridcell", { name: "1", exact: true }).click();
+  await expect(text).toContainText("First group todo");
+  await expect(loading).toHaveCount(0);
+  // Showing the todos of the list, the todos table keeps its selected todo when another group is clicked
+  await page.getByTitle("Rows of the selected lists").click();
+  await page.locator(".metanno-table").nth(2).getByRole("gridcell", { name: "Other todo", exact: true }).click();
+  await expect(text).toContainText("Other todo");
+  await page.waitForFunction(() => String(factory.selected.groups.identities) === "2");
+  await groups.getByRole("gridcell", { name: "1", exact: true }).click();
+  await page.waitForFunction(() => String(factory.selected.groups.identities) === "1");
+  assert.equal(await page.evaluate(() => String(factory.selected.todos.identities)), "3");
+  await expect(text).toContainText("Other todo");
+  await expect(loading).toHaveCount(0);
+  // Hidden again, the todos table unmounts and the text widget opens on the first todo itself
+  await page.locator(".tab-handle", { hasText: "Other" }).click();
+  await groups.getByRole("gridcell", { name: "2", exact: true }).click();
+  await expect(text).toContainText("Second group todo");
+  await expect(loading).toHaveCount(0);
+});
+
 // Konva shapes render and edit the Store, a Konva renderer built for development froze pages using production React
 test("AnnotatedImage draws shapes and edits their style", async ({ page }) => {
   await openNotebook(page, "image.ipynb", ["from image_app import MyImage\nMyImage()"], { run: true });

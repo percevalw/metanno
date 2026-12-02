@@ -197,16 +197,23 @@ class DataWidgetFactory(TableWidgets, FormWidgets, TextWidgets, PdfWidgets):
                 is_child = key.startswith(f"{store_key}.") or any(
                     relation["parent"] == store_key and relation["child"] == key for relation in relations
                 )
-                if is_child and key != keep and len(selected_rows_by_store[key]["identities"]):
-                    # A table of this key may select its first row, and the widgets showing the lead row keep the
-                    # previous one until it does. We set the flag before the identities so that no widget renders the
-                    # empty selection without it, and the table corrects the flag once it renders
-                    selected_rows_by_store[key]["awaiting_first_row"] = any(
-                        item[1] == "table" for item in handles.get(key, [])
-                    )
-                    selected_rows_by_store[key]["identities"] = []
-                    selected_rows_by_store[key]["row"] = None
-                    selected_rows_by_store[key]["selected_from"] = None
+                if not is_child or key == keep or not len(selected_rows_by_store[key]["identities"]):
+                    continue
+                # When every mounted table of this key keeps its rows, e.g. the notes of the patient chosen above them
+                # when another stay is clicked, the selected rows stay too
+                tables = [item[0].current for item in handles.get(key, []) if item[1] == "table" and item[0].current]
+                if len(tables) and all(table.keeps_rows_of(store_key) for table in tables):
+                    continue
+                # A mounted table of this key, or a text widget that opens on the first document, may select its first
+                # row, and the widgets showing the lead row keep the previous one until it does. We set the flag before
+                # the identities so that no widget renders the empty selection without it, and the table or text
+                # widget corrects the flag once it renders. A table in a hidden tab is not mounted
+                selected_rows_by_store[key]["awaiting_first_row"] = len(tables) > 0 or any(
+                    item[1] == "text" and item[2] and item[0].current for item in handles.get(key, [])
+                )
+                selected_rows_by_store[key]["identities"] = []
+                selected_rows_by_store[key]["row"] = None
+                selected_rows_by_store[key]["selected_from"] = None
 
         def select_ancestors(store_key, lead):
             """
