@@ -713,7 +713,7 @@ test("optional recipe table", async ({ page }) => {
   await fixture.getByRole("button", { name: "fixture", exact: true }).click();
   await fixture.getByRole("button", { name: "lists", exact: true }).waitFor({ timeout: 60000 });
   await sidebar.getByRole("button", { name: "todo_lists", exact: true }).click();
-  const form = page.getByRole("form", { name: "Tables of todo_lists" });
+  const form = page.getByRole("form", { name: "Configure todo_lists" });
   await expect(form).toContainText("lists (optional)");
   const open = form.getByRole("button", { name: "Open view", exact: true });
   await expect(open).toBeDisabled();
@@ -784,7 +784,7 @@ test("nested recipe parameters", async ({ page }) => {
   await fixture.getByRole("button", { name: "fixture", exact: true }).click();
   await fixture.getByRole("button", { name: "todos", exact: true }).waitFor({ timeout: 60000 });
   await sidebar.getByRole("button", { name: "todo_fields", exact: true }).click();
-  const form = page.getByRole("form", { name: "Tables of todo_fields" });
+  const form = page.getByRole("form", { name: "Configure todo_fields" });
   await form.locator('input[aria-label="Table for todos"]').click();
   await page.getByRole("option", { name: "fixture.todos", exact: true }).click();
   // A FieldSpec is a row with a text input for its key, a select for its kind, a checkbox for editable and tags
