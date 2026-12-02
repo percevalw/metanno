@@ -479,9 +479,9 @@ export function RecipeForm({
     parsed.every(([parameter, result]) => !result.error && (!parameter.required || result.value !== undefined));
 
   return (
-    <div className="metanno-viewer__recipe-form" role="form" aria-label={`Tables of ${form.recipe}`}>
+    <div className="metanno-viewer__recipe-form" role="form" aria-label={`Configure ${form.recipe}`}>
       <div className="metanno-viewer__recipe-column">
-        <div className="metanno-viewer__recipe-form-title">Choose the tables of the {form.recipe} recipe</div>
+        <div className="metanno-viewer__recipe-form-title">Configure the {form.recipe} recipe</div>
         {Object.keys(form.tables).length === 0 && (
           <div className="metanno-viewer__recipe-note">
             This recipe does not say which tables it reads. Annotate the store parameter of its main with a TypedDict of
