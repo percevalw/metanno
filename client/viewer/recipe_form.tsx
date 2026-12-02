@@ -266,7 +266,7 @@ function ParameterField({
   return (
     <Wrapper className={`metanno-viewer__recipe-field${parameter.kind === "boolean" ? " is-inline" : ""}`}>
       <span>
-        <strong>{parameter.name}</strong>
+        <strong>{parameter.name}</strong>{" "}
         {parameter.description && <span className="metanno-viewer__recipe-description">{parameter.description}</span>}
         {parameter.schema && " "}
         {parameter.schema && (
@@ -496,7 +496,7 @@ export function RecipeForm({
           <label key={key} className="metanno-viewer__recipe-field">
             <span>
               <strong>{key}</strong>
-              {!declared.required && " (optional)"}
+              {!declared.required && " (optional)"}{" "}
               {declared.description && (
                 <span className="metanno-viewer__recipe-description">{declared.description}</span>
               )}
