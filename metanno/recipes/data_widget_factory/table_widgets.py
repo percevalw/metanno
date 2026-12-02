@@ -473,6 +473,20 @@ class TableWidgets:
                 idx = await source.findRowIndex(row_id, __new__(AbortController()).signal)  # noqa: F821
                 return await row_id_at(await adjacent_row_idx(idx, delta))
 
+            def keeps_rows_of(ancestor_key):
+                """
+                Tell whether a new selected row of `ancestor_key` leaves the rows of this table as they are, for
+                clear_children which then keeps the selected rows, e.g. a new stay for notes shown at the Patient or
+                All choice
+                """
+                if not len(ancestor_relations):
+                    return False
+                if choice["level"] is None:
+                    return True
+                return choice["picked"] and any(
+                    ancestor_relations[idx]["parent"] == ancestor_key for idx in range(choice["level"])
+                )
+
             use_imperative_handle(
                 handle,
                 lambda: {
@@ -487,8 +501,9 @@ class TableWidgets:
                     "get_adjacent_row_id": adjacent_row_id,
                     "get_row_id": row_id_at,
                     "focus": lambda: table_ref.current.focus(),
+                    "keeps_rows_of": keeps_rows_of,
                 },
-                [source, filters, related_filters],
+                [source, filters, related_filters, choice],
             )
 
             async def handle_selection(row_id, row_idx, col, mode, cause, ranges=None, row=None):

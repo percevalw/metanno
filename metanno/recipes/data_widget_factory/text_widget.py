@@ -24,6 +24,7 @@ from .widget_data import (
     get_first_selected_row_idx,
     get_parent_selection,
     normalize_row_indices,
+    use_rows,
     use_selected_rows,
     use_widget_statuses,
 )
@@ -150,9 +151,13 @@ class TextWidgets:
 
             - `"lead"`: show only the lead selected document.
             - `"selected"`: show every selected document.
-            - `"all"`: show every document from the current store. Documents of a DataFrame that is the
-              child of a DataRelation show only the documents under the selected parent row, or under the
-              nearest selected ancestor when no parent row is selected, e.g. the notes of a patient.
+            - `"all"`: show every document from the current store.
+
+            Documents of a DataFrame that is the child of a DataRelation are those under the selected parent
+            row, or under the nearest selected ancestor when no parent row is selected, e.g. the notes of a
+            patient: the `"all"` mode shows only them, the `"lead"` mode moves through them with the arrow
+            keys, and the `"lead"` and `"selected"` modes open on the first one when no table of the documents
+            is shown, e.g. in a hidden tab.
         container_renderer : Callable[[Dict[str, Any], Renderable, Optional[Renderable]], Renderable] | None
             Optional callback used to wrap each rendered document.
             It receives `(row, component, shared_toolbar)` and may also accept
@@ -173,9 +178,12 @@ class TextWidgets:
                 raise ValueError("The spans of a DataFrame text widget must be a DataFrame")
             self.register_dataframe(str(store_spans_key))
         spans_foreign_key = spans_foreign_key or text_primary_key
-        # DataFrame documents of a relation child show the documents under the nearest selected ancestor in "all"
-        # mode, e.g. the notes of the selected stay, or of the selected patient when no stay is selected
-        ancestor_relations = self.ancestor_relations(root_text_key) if is_dataframe and docs_mode == "all" else []
+        # The documents of a DataFrame that is a relation child are those under the nearest selected ancestor, e.g. the
+        # notes of the selected stay, or of the selected patient when no stay is selected. The "all" mode shows them,
+        # the "lead" mode moves through them with the arrow keys, and the "lead" and "selected" modes open on the
+        # first one when no table of the documents is mounted
+        ancestor_relations = self.ancestor_relations(root_text_key) if is_dataframe else []
+        opens_first_doc = docs_mode != "all" and len(ancestor_relations) > 0
         ancestor_selection_stores = [self.selected_rows[relation["parent"]] for relation in ancestor_relations]
 
         text_path_parts = store_text_key.split(".")
@@ -198,7 +206,7 @@ class TextWidgets:
         # Register the handle so tables of the documents and spans can scroll this widget
         handle = handle or use_ref()
         handles = self.handles
-        handles.setdefault(store_text_key, []).append([handle, "text"])
+        handles.setdefault(store_text_key, []).append([handle, "text", opens_first_doc])
         self.lead_row_keys[store_text_key] = True
         if store_spans_key is not None:
             handles.setdefault(store_spans_key, []).append([handle, "spans"])
@@ -309,19 +317,79 @@ class TextWidgets:
             ancestor_selections = []
             for selection_store in ancestor_selection_stores:
                 ancestor_selections.append(use_store_snapshot(selection_store))
-            docs_filter = None
-            if len(ancestor_relations):
-                # Without a selected ancestor no document is shown
-                docs_filter = ancestor_filter(ancestor_relations, ancestor_selections, data_store, primary_keys)[1] or {
+            followed, docs_filter = (
+                ancestor_filter(ancestor_relations, ancestor_selections, data_store, primary_keys)
+                if len(ancestor_relations)
+                else (None, None)
+            )
+            if len(ancestor_relations) and followed is None and docs_mode == "all":
+                # Without a selected ancestor the "all" mode shows no document
+                docs_filter = {
                     "kind": "predicate",
                     "column": ancestor_relations[0]["child_column"],
                     "operator": "in",
                     "value": [],
                 }
             doc_ids = None if docs_mode == "all" else selected_doc_ids[:1] if docs_mode == "lead" else selected_doc_ids
+            # The "lead" and "selected" modes show the selected documents even outside the followed ancestor, e.g. a
+            # note of another stay picked in a table showing the notes of the patient
             text_data, text_view = use_selected_rows(
-                text_store, text_primary_key, doc_ids, docs_filter, selected_doc_rows_snapshot
+                text_store,
+                text_primary_key,
+                doc_ids,
+                docs_filter if docs_mode == "all" else None,
+                selected_doc_rows_snapshot,
             )
+            # Documents under the followed ancestor, which the arrow keys and set_doc_idx go through
+            docs_source = (
+                text_view.rowSource
+                if docs_mode == "all"
+                else use_rows(text_store, text_primary_key, None, docs_filter).rowSource
+            )
+
+            # Without a mounted table of the documents, e.g. one in a hidden tab, the "lead" and "selected" modes open
+            # on the first document under the followed ancestor, e.g. the first note of a newly selected stay, and
+            # report awaiting_first_row meanwhile as tables do, see useSelectedRows in client/rows.ts
+            def opens_here():
+                return opens_first_doc and not any(
+                    item[1] == "table" and item[0].current for item in handles.get(store_text_key, [])
+                )
+
+            opens = opens_here()
+            awaiting_first_doc = bool(
+                opens
+                and followed is not None
+                and not len(selected_doc_ids)
+                and not text_view.error
+                and (not docs_source or docs_source.rowCount > 0)
+            )
+
+            def report_awaiting_first_doc():
+                if opens and selected_doc_rows_snapshot["awaiting_first_row"] != awaiting_first_doc:
+                    selected_doc_rows_store["awaiting_first_row"] = awaiting_first_doc
+
+            def clear_awaiting_first_doc():
+                if opens_here():
+                    selected_doc_rows_store["awaiting_first_row"] = False
+
+            def select_first_doc():
+                if not awaiting_first_doc or not docs_source or not docs_source.rowCount:
+                    return
+                controller = __new__(AbortController())  # noqa: F821
+
+                async def select():
+                    rows = await docs_source.getRows(0, 1, controller.signal)
+                    if len(rows) and not len(selected_doc_rows_store["identities"]) and not controller.signal.aborted:
+                        select_rows(store_text_key, [rows[0]], handle, "first_row")
+
+                select()
+                return lambda: controller.abort()
+
+            use_effect(
+                report_awaiting_first_doc, [opens, awaiting_first_doc, selected_doc_rows_snapshot["awaiting_first_row"]]
+            )
+            use_effect(lambda: clear_awaiting_first_doc, [])
+            use_effect(select_first_doc, [docs_source, awaiting_first_doc])
             # The spans of the selected documents load with them rather than after them, and the stale documents
             # kept while the next ones load keep their spans
             span_doc_ids = (
@@ -552,8 +620,9 @@ class TextWidgets:
                     on_change_text_id(doc_id)
 
             async def select_doc_at(idx):
-                # Positions count every document of the Store key, before table filters
-                source = text_view.rowSource
+                # Positions count the documents under the followed ancestor, or every document of the Store key, before
+                # table filters
+                source = docs_source
                 if source is None or not source.rowCount:
                     return
                 position = idx % source.rowCount
@@ -575,16 +644,16 @@ class TextWidgets:
                         if on_change_text_id:
                             on_change_text_id(row_id)
                     return
-                source = text_view.rowSource
+                source = docs_source
                 signal = __new__(AbortController()).signal  # noqa: F821
                 idx = await source.findRowIndex(current_id, signal) if current_id is not None else -1
                 await select_doc_at(idx + delta)
 
             async def get_doc_idx():
                 doc_id = get_doc_id_by_idx(lead_doc_idx) if docs_mode == "lead" else get_active_doc_id()
-                if doc_id is None or text_view.rowSource is None:
+                if doc_id is None or docs_source is None:
                     return None
-                return await text_view.rowSource.findRowIndex(doc_id, __new__(AbortController()).signal)  # noqa: F821
+                return await docs_source.findRowIndex(doc_id, __new__(AbortController()).signal)  # noqa: F821
 
             def scroll_to_top():
                 lead_doc_id = get_doc_id_by_idx(lead_doc_idx)

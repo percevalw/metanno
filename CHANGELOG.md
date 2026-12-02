@@ -6,6 +6,8 @@
 
 - A select field no longer erases a value that is not among its options, eg `legacy` with the options `good` and `poor`.
 - `FieldSpec` is now a union of `TextFieldSpec` and `ChoiceFieldSpec`, so a text field no longer needs `options`.
+- A DataFrame text widget whose documents table is hidden now opens the first document of the selected parent instead of loading forever, and its arrow keys stay within that parent.
+- A documents table scoped to a higher level, eg notes by patient, keeps its selected note when another stay is clicked.
 
 ### JupyterLab viewer
 
