@@ -131,6 +131,85 @@ export type ImageMethods = {
   onMouseSelect?: (modkeys: string[], shapes: Shape[]) => void;
 };
 
+// Volume types, positions are world millimetres along x, y and z
+
+export type VolumeMeta = {
+  id: string;
+  shape: number[];
+  dtype: string;
+  affine: number[][];
+  frames: object[];
+  window?: [number, number] | null;
+  // Subsampling of rows and columns for volumes wider than the GPU 3D textures
+  step?: number;
+  // [positive, negative] labels of the i and j voxel axes, eg [["P", "A"], ["L", "R"]]
+  axis_labels?: string[][] | null;
+};
+
+export type VolumeLayer = {
+  volume: string;
+  colormap?: "gray" | "hot" | "labels";
+  color?: string;
+  opacity?: number;
+};
+
+export type VolumeView = {
+  cursor?: [number, number, number];
+  orientation?: number[][];
+  center?: [number, number, number];
+  zoom?: number;
+  windows?: { [volumeId: string]: [number, number] };
+  frames?: { [volumeId: string]: number };
+  // Box being drawn, shown by every panel of the view
+  drawing?: Pick<VolumeShape, "kind" | "points" | "thickness"> | null;
+};
+
+export type VolumeShape = {
+  id: any;
+  // A box is a polygon of the 4 corners of its middle slice
+  kind: "point" | "polygon" | "box";
+  points: [number, number, number][];
+  label?: string;
+  style?: string | Partial<ImageAnnotationStyle>;
+  editable?: boolean;
+  // Shapes of one object share a color
+  object?: any;
+  // Slab thickness of a polygon or a box in millimetres, half on each side of its plane
+  thickness?: number;
+};
+
+export type VolumeData = {
+  volumes: VolumeMeta[];
+  loadSlices: (
+    volumeId: string,
+    frame: number,
+    start: number,
+    stop: number,
+    step?: number
+  ) => Promise<{ shape: number[]; dtype: string; bytes: Uint8Array; compression?: "deflate" }>;
+  layers: VolumeLayer[];
+  plane: "xy" | "xz" | "yz";
+  // [positive, negative] labels of the world x, y and z directions
+  directionLabels?: string[][] | null;
+  view: VolumeView;
+  shapes: VolumeShape[];
+  shapeStyles: { [styleName: string]: Partial<ImageAnnotationStyle> };
+  selected: any[];
+  mode: "move" | "edit";
+  tool: "point" | "polygon" | "lasso" | "box";
+  style: CSSProperties;
+};
+
+export type VolumeMethods = {
+  onViewChange?: (patch: VolumeView) => void;
+  onMouseSelect?: (modkeys: string[], shapes: Pick<VolumeShape, "kind" | "points" | "thickness">[]) => void;
+  onShapeChange?: (shape_id: any, points: [number, number, number][]) => void;
+  onClick?: (shape_id: any, modkeys: string[]) => void;
+  onMouseEnterShape?: (shape_id: any, modkeys: string[]) => void;
+  onMouseLeaveShape?: (shape_id: any, modkeys: string[]) => void;
+  onKeyPress?: (key: string, modkeys: string[]) => void;
+};
+
 // Table types
 
 export type ColumnData = {
